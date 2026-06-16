@@ -147,13 +147,11 @@ body{font-family:var(--font);background:var(--bg3);color:var(--text);min-height:
 </div>
 
 <div class="setup-banner" id="setup-banner">
-  <strong><i class="ti ti-key" style="font-size:13px;vertical-align:-1px;margin-right:4px"></i>One-time setup — connect your shared storage</strong>
-  Create a free account at <a href="https://jsonbin.io" target="_blank" style="color:#0C447C;font-weight:500">jsonbin.io</a>, go to <strong>API Keys</strong> in the sidebar, and copy your <strong>Master Key</strong> (starts with $2b$10$).
-  Paste it below. Leave Bin ID blank the first time — it will be created automatically. Duncan uses the same key + the Bin ID shown after first save.
-  <input type="text" id="api-key-input" placeholder="Master Key: $2b$10$..." />
-  <input type="text" id="bin-id-input" placeholder="Bin ID (leave blank on first setup)" style="margin-top:6px;" />
-  <br><button onclick="setupStorage()">Save & connect</button>
-  <span id="bin-id-display" style="font-size:12px;margin-left:10px;"></span>
+  <strong><i class="ti ti-database" style="font-size:13px;vertical-align:-1px;margin-right:4px"></i>One-time setup — connect your shared database</strong>
+  Go to <a href="https://console.firebase.google.com" target="_blank" style="color:#0C447C;font-weight:500">console.firebase.google.com</a> (free Google account), create a project, then click <strong>Realtime Database → Create Database → Start in test mode</strong>. Copy the URL shown (looks like <em>https://your-project-default-rtdb.firebaseio.com</em>) and paste below.<br>
+  Duncan just needs this same URL — no separate key needed.
+  <input type="text" id="db-url-input" placeholder="https://your-project-default-rtdb.firebaseio.com" />
+  <br><button onclick="setupStorage()">Connect</button>
 </div>
 
 <div class="modal-overlay" id="done-modal">
@@ -381,7 +379,7 @@ const DEFAULT_SCHEDULE=[
 ];
 const AC='#7F77DD',DC='#1D9E75';
 let logTasks=[],schedule=[],meals=[],shopItems=[],logTab='all',schedFilter='all',currentUser=null,pendingSchedId=null,editingTaskId=null;
-let pieChart=null,barChart=null,API_KEY='',BIN_ID='';
+let pieChart=null,barChart=null,DB_URL='';
 
 function nds(){return new Date().toISOString().slice(0,10);}
 function nts(){return new Date().toTimeString().slice(0,5);}
@@ -416,39 +414,22 @@ function toggleSetup(){
   b.style.display=b.style.display==='none'?'block':'none';
 }
 function setupStorage(){
-  const key=document.getElementById('api-key-input').value.trim();
-  const bid=document.getElementById('bin-id-input').value.trim();
-  if(!key){alert('Please enter your JSONBin Master Key.');return;}
-  localStorage.setItem('hb_api_key',key);
-  if(bid)localStorage.setItem('hb_bin_id',bid);
-  API_KEY=key;BIN_ID=bid;
+  const url=document.getElementById('db-url-input').value.trim().replace(/\/$/,'');
+  if(!url){alert('Please enter your Firebase database URL.');return;}
+  localStorage.setItem('hb_db_url',url);
+  DB_URL=url;
   document.getElementById('setup-banner').style.display='none';
   loadAll();
 }
 
 async function loadAll(){
-  if(!API_KEY){setSS('error','Enter your API key above to sync');return;}
+  if(!DB_URL){setSS('error','Enter your Firebase URL above to sync');return;}
   setSS('loading','Syncing…');
   try{
-    if(!BIN_ID){
-      const res=await fetch('https://api.jsonbin.io/v3/b',{
-        method:'POST',
-        headers:{'Content-Type':'application/json','X-Master-Key':API_KEY,'X-Bin-Name':'home-base'},
-        body:JSON.stringify({logTasks:[],schedule:DEFAULT_SCHEDULE,meals:[],shopItems:[]})
-      });
-      if(!res.ok){const body=await res.json().catch(()=>({}));throw new Error(body.message||'HTTP '+res.status);}
-      const data=await res.json();
-      BIN_ID=data.metadata.id;
-      localStorage.setItem('hb_bin_id',BIN_ID);
-      const disp=document.getElementById('bin-id-display');
-      if(disp){disp.textContent='Bin ID: '+BIN_ID+' (share this with Duncan)';disp.style.color='#0C447C';}
-    }
-    const res=await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}/latest`,{headers:{'X-Master-Key':API_KEY}});
-    if(!res.ok){const body=await res.json().catch(()=>({}));throw new Error(body.message||'HTTP '+res.status);}
-    const data=await res.json();
-    const r=data.record;
+    const res=await fetch(DB_URL+'/homebase.json');
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    const r=await res.json()||{};
     logTasks=r.logTasks||[];schedule=r.schedule||DEFAULT_SCHEDULE;meals=r.meals||[];shopItems=r.shopItems||[];
-    // Prune old logs and re-save if anything was removed
     if(pruneOldLogs())await saveAll();
     setSS('ok','Synced · last 4 weeks retained');
   }catch(e){
@@ -459,23 +440,18 @@ async function loadAll(){
 }
 
 async function saveAll(){
-  if(!API_KEY||!BIN_ID)return;
+  if(!DB_URL)return;
   setSS('loading','Saving…');
   try{
-    const res=await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`,{
+    const res=await fetch(DB_URL+'/homebase.json',{
       method:'PUT',
-      headers:{'Content-Type':'application/json','X-Master-Key':API_KEY},
+      headers:{'Content-Type':'application/json'},
       body:JSON.stringify({logTasks,schedule,meals,shopItems})
     });
-    if(!res.ok){
-      const body=await res.json().catch(()=>({}));
-      const msg=body.message||('HTTP '+res.status);
-      setSS('error','Save failed: '+msg+' — check your key at jsonbin.io');
-      return;
-    }
+    if(!res.ok){const body=await res.json().catch(()=>({}));setSS('error','Save failed: '+(body.error||'HTTP '+res.status));return;}
     setSS('ok','Saved · synced with Duncan');
   }catch(e){
-    setSS('error','Save failed — check your internet connection');
+    setSS('error','Save failed: '+(e.message||'network error'));
   }
 }
 
@@ -756,10 +732,9 @@ function renderShop(){
 }
 
 (()=>{
-  API_KEY=localStorage.getItem('hb_api_key')||'';
-  BIN_ID=localStorage.getItem('hb_bin_id')||'';
-  if(API_KEY){document.getElementById('setup-banner').style.display='none';loadAll();}
-  else{setSS('error','Enter your API key above');pfld();renderDash();}
+  DB_URL=localStorage.getItem('hb_db_url')||'';
+  if(DB_URL){document.getElementById('setup-banner').style.display='none';loadAll();}
+  else{setSS('error','Enter your Firebase URL above');pfld();renderDash();}
 })();
 </script>
 </body>
