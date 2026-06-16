@@ -452,7 +452,7 @@ async function loadAll(){
     if(pruneOldLogs())await saveAll();
     setSS('ok','Synced · last 4 weeks retained');
   }catch(e){
-    setSS('error','Sync failed — check your Master Key at jsonbin.io');
+    setSS('error','Sync failed: '+(e.message||'unknown error'));
     logTasks=[];schedule=DEFAULT_SCHEDULE;meals=[];shopItems=[];
   }
   pfld();renderLog();renderSched();renderMeals();renderShop();renderDash();
