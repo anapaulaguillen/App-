@@ -143,6 +143,7 @@ body{font-family:var(--font);background:var(--bg3);color:var(--text);min-height:
 <div class="app-header">
   <i class="ti ti-home" style="font-size:22px;color:#1D9E75"></i>
   <div><h1>Home Base</h1><span style="font-size:13px;color:var(--text3)">Ana & Duncan</span></div>
+  <button class="refresh-btn" style="margin-left:auto;" onclick="toggleSetup()" title="Storage settings"><i class="ti ti-settings" style="font-size:13px;vertical-align:-1px"></i> Settings</button>
 </div>
 
 <div class="setup-banner" id="setup-banner">
@@ -410,6 +411,10 @@ function setSS(state,msg){
   });
 }
 
+function toggleSetup(){
+  const b=document.getElementById('setup-banner');
+  b.style.display=b.style.display==='none'?'block':'none';
+}
 function setupStorage(){
   const key=document.getElementById('api-key-input').value.trim();
   const bid=document.getElementById('bin-id-input').value.trim();
