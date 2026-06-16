@@ -431,6 +431,7 @@ async function loadAll(){
         headers:{'Content-Type':'application/json','X-Master-Key':API_KEY,'X-Bin-Name':'home-base'},
         body:JSON.stringify({logTasks:[],schedule:DEFAULT_SCHEDULE,meals:[],shopItems:[]})
       });
+      if(!res.ok){const body=await res.json().catch(()=>({}));throw new Error(body.message||'HTTP '+res.status);}
       const data=await res.json();
       BIN_ID=data.metadata.id;
       localStorage.setItem('hb_bin_id',BIN_ID);
@@ -438,6 +439,7 @@ async function loadAll(){
       if(disp){disp.textContent='Bin ID: '+BIN_ID+' (share this with Duncan)';disp.style.color='#0C447C';}
     }
     const res=await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}/latest`,{headers:{'X-Master-Key':API_KEY}});
+    if(!res.ok){const body=await res.json().catch(()=>({}));throw new Error(body.message||'HTTP '+res.status);}
     const data=await res.json();
     const r=data.record;
     logTasks=r.logTasks||[];schedule=r.schedule||DEFAULT_SCHEDULE;meals=r.meals||[];shopItems=r.shopItems||[];
@@ -453,13 +455,23 @@ async function loadAll(){
 
 async function saveAll(){
   if(!API_KEY||!BIN_ID)return;
+  setSS('loading','Saving…');
   try{
-    await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`,{
+    const res=await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`,{
       method:'PUT',
       headers:{'Content-Type':'application/json','X-Master-Key':API_KEY},
       body:JSON.stringify({logTasks,schedule,meals,shopItems})
     });
-  }catch(e){}
+    if(!res.ok){
+      const body=await res.json().catch(()=>({}));
+      const msg=body.message||('HTTP '+res.status);
+      setSS('error','Save failed: '+msg+' — check your key at jsonbin.io');
+      return;
+    }
+    setSS('ok','Saved · synced with Duncan');
+  }catch(e){
+    setSS('error','Save failed — check your internet connection');
+  }
 }
 
 function showSection(s){
